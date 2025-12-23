@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="fa">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>My Smart Catalog</title>
+<style>
+  :root{ --bg:#0f1720; --ui:#fff; --muted:rgba(255,255,255,.7) }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ui);font-family:Segoe UI, Roboto, sans-serif;direction:rtl}
+  .viewer{position:relative;max-width:1100px;margin:20px auto;background:#07101b;border-radius:10px;overflow:hidden}
+  .slide-wrap{position:relative;padding-top:56.25%; background:#000}
+  .slide{position:absolute; inset:0;background-size:contain;background-repeat:no-repeat;background-position:center; opacity:0; transform:translateX(30px); transition:opacity .45s ease, transform .45s ease;}
+  .slide.active{opacity:1; transform:translateX(0)}
+  .controls{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:space-between;padding:0 10px;pointer-events:none}
+  .btn{pointer-events:auto;background:rgba(0,0,0,.45);border:0;color:var(--ui);padding:10px;border-radius:8px}
+  .bottombar{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:linear-gradient(0deg,rgba(0,0,0,.55),transparent);position:absolute;left:0;right:0;bottom:0}
+  .menu{display:flex;gap:6px;flex-wrap:wrap;max-width:60%;overflow:auto}
+  .menu button{background:transparent;border:1px solid rgba(255,255,255,.06);color:var(--muted);padding:6px 8px;border-radius:6px;cursor:pointer}
+  .menu button.current{border-color:var(--ui);color:var(--ui)}
+  .title{font-size:14px;color:var(--muted);margin-right:8px}
+  @media (max-width:700px){ .viewer{margin:8px;border-radius:6px} .menu{max-width:52%} }
+</style>
+</head>
+<body>
+  <div class="viewer" id="viewer">
+    <div class="slide-wrap" id="slideWrap"></div>
+
+    <div class="controls">
+      <button class="btn" id="prevBtn" aria-label="Previous">◀</button>
+      <button class="btn" id="nextBtn" aria-label="Next">▶</button>
+    </div>
+
+    <div class="bottombar">
+      <div style="display:flex;align-items:center">
+        <span class="title"> SZSM </span>
+      </div>
+      <div style="display:flex;align-items:center">
+        <div class="menu" id="menu"></div>
+        <button class="btn" id="audioBtn">🔈 Play</button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="bgAudio" loop preload="auto">
+    <source src="bg.mp3" type="audio/mpeg">
+    <source src="bg.ogg" type="audio/ogg">
+  </audio>
+
+<script>
+/* ---------- auto-detect slide images named 1.jpg, 2.jpg, ... ---------- */
+const slideWrap = document.getElementById('slideWrap');
+const menu = document.getElementById('menu');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const bgAudio = document.getElementById('bgAudio');
+const audioBtn = document.getElementById('audioBtn');
+
+let slides = [];
+let current = 0;
+
+function addSlide(imgPath, index){
+  const el = document.createElement('div');
+  el.className = 'slide';
+  el.style.backgroundImage = `url('${imgPath}')`;
+  el.dataset.index = index;
+  slideWrap.appendChild(el);
+  slides.push(el);
+
+  const btn = document.createElement('button');
+  btn.textContent = index + 1;
+  btn.dataset.index = index;
+  btn.addEventListener('click', ()=> goTo(parseInt(btn.dataset.index)));
+  menu.appendChild(btn);
+}
+
+/* Try loading images sequentially until 5 consecutive misses */
+(function detectSlides(){
+  const base = 'slides/'; // folder with images
+  const ext = '.jpg';     // change to .png if your images are png
+  let idx = 1;
+  let consecutiveFails = 0;
+  const maxConsecutiveFails = 6; // stop after this many misses
+  const maxCheck = 300; // safety cap
+
+  function checkNext(){
+    if(idx > maxCheck) return finalize();
+    const path = base + idx + ext;
+    const img = new Image();
+    img.onload = () => { addSlide(path, slides.length); consecutiveFails = 0; idx++; checkNext(); };
+    img.onerror = () => { consecutiveFails++; idx++; if(consecutiveFails >= maxConsecutiveFails) finalize(); else checkNext(); };
+    img.src = path;
+  }
+  checkNext();
+
+  function finalize(){
+    if(slides.length === 0){
+      slideWrap.innerHTML = '<div style="color:#fff;padding:20px">No slides found. Put images named 1.jpg, 2.jpg, ... into the "slides" folder.</div>';
+      return;
+    }
+    goTo(0);
+  }
+})();
+
+/* navigation and UI updates */
+function updateUI(){
+  slides.forEach((s,i)=> s.classList.toggle('active', i===current));
+  [...menu.children].forEach((b,i)=> b.classList.toggle('current', i===current));
+  prevBtn.disabled = (current===0);
+  nextBtn.disabled = (current===slides.length-1);
+}
+function goTo(i){
+  if(i < 0) i = 0;
+  if(i > slides.length-1) i = slides.length-1;
+  current = i;
+  updateUI();
+}
+
+prevBtn.addEventListener('click', ()=> goTo(current-1));
+nextBtn.addEventListener('click', ()=> goTo(current+1));
+document.addEventListener('keydown', (e)=> {
+  if(e.key==='ArrowRight') goTo(current+1);
+  if(e.key==='ArrowLeft') goTo(current-1);
+});
+
+/* swipe support */
+let touchStartX = null;
+slideWrap.addEventListener('touchstart', (ev)=> { touchStartX = ev.changedTouches[0].clientX; });
+slideWrap.addEventListener('touchend', (ev)=> {
+  if(touchStartX===null) return;
+  const dx = ev.changedTouches[0].clientX - touchStartX;
+  if(Math.abs(dx) > 40){ if(dx < 0) goTo(current+1); else goTo(current-1); }
+  touchStartX = null;
+});
+
+/* audio */
+audioBtn.addEventListener('click', ()=>{
+  if(bgAudio.paused){ bgAudio.play().catch(()=>{}); audioBtn.textContent = '🔈 Playing';}
+  else { bgAudio.pause(); audioBtn.textContent = '🔇 Muted'; }
+});
+bgAudio.addEventListener('play', ()=> audioBtn.textContent = '🔈 Playing');
+bgAudio.addEventListener('pause', ()=> audioBtn.textContent = '🔇 Muted');
+
+</script>
+</body>
+</html>
